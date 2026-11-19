@@ -13,8 +13,9 @@ function harness(locationHref = "https://example.test/?room=AB2C3D") {
   class FakeWebSocket {
     static OPEN = 1;
 
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url;
+      this.protocols = protocols;
       this.readyState = 0;
       this.listeners = new Map();
       this.sent = [];
@@ -111,6 +112,21 @@ test("a stale socket close cannot discard the current connection", () => {
   assert.equal(online.ready(true), true);
   assert.equal(online.configure({ pairCount: 6 }, [{ pairKey: "a", side: "hira" }]), true);
   assert.deepEqual(sockets[1].sent.map((message) => message.type), ["sync", "ready", "configure"]);
+});
+
+test("the handshake keeps the seat credential out of the URL", () => {
+  const { online, sockets } = harness();
+  online.resume("AB2C3D");
+  assert.equal(new URL(sockets[0].url).search, "");
+  assert.equal(sockets[0].protocols.join(","), "jp-match,session.host-token");
+});
+
+test("a released seat clears its saved credential", () => {
+  const { online, sockets, localStorage, location } = harness();
+  online.resume("AB2C3D");
+  sockets[0].emit("close", { code: 4002, reason: "Seat released" });
+  assert.equal(localStorage.size, 0);
+  assert.equal(location.search, "");
 });
 
 test("a websocket error without close schedules a replacement connection", () => {

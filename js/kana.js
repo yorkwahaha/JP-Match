@@ -218,6 +218,14 @@ window.JPMatchData = (() => {
     return KANA.filter((kana) => keys.has(kana.key));
   }
 
+  function getKanaPool(pairModeId, fromId, toId) {
+    const pool = getKanaInRange(fromId, toId);
+    if (PAIR_MODES[pairModeId]?.sides.includes("audio") && pool.some((kana) => kana.key === "o")) {
+      return pool.filter((kana) => kana.key !== "wo");
+    }
+    return pool;
+  }
+
   function shuffle(array) {
     const arr = array.slice();
     for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -234,7 +242,8 @@ window.JPMatchData = (() => {
     if (!mode) throw new Error("未知配對模式：" + pairModeId);
 
     const opts = options || {};
-    const pool = getKanaInRange(
+    const pool = getKanaPool(
+      pairModeId,
       opts.fromRow || DEFAULT_ROW_FROM,
       opts.toRow || DEFAULT_ROW_TO
     );
@@ -281,6 +290,7 @@ window.JPMatchData = (() => {
     RANGE_PRESETS,
     DEFAULT_RANGE_PRESET,
     getKanaInRange,
+    getKanaPool,
     normalizeRowRange,
     buildDeck,
   };

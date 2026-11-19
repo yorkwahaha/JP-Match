@@ -174,7 +174,7 @@ export function createRoomState({ roomCode, hostName, hostToken, config, deck, n
         token: cleanText(hostToken, 128),
         ready: false,
         connected: false,
-        disconnectedAt: null,
+        disconnectedAt: now,
         leftAt: null,
       },
       null,
@@ -212,7 +212,7 @@ export function joinRoom(room, { name, token, now = Date.now() }) {
     token: cleanText(token, 128),
     ready: false,
     connected: false,
-    disconnectedAt: null,
+    disconnectedAt: now,
     leftAt: null,
   };
   room.hostSeat = previousHostSeat < 0 ? openSeat : previousHostSeat;
@@ -412,7 +412,7 @@ export function publicRoomState(room, forSeat = -1, now = Date.now()) {
       ready: player.ready,
       connected: player.connected,
       left: Boolean(player.leftAt),
-      reconnectRemainingMs: player.connected || !player.disconnectedAt
+      reconnectRemainingMs: player.connected || player.disconnectedAt == null
         ? null
         : Math.max(0, RECONNECT_GRACE_MS - (now - player.disconnectedAt)),
     })),

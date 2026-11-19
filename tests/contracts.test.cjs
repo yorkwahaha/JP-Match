@@ -263,7 +263,7 @@ test("static audit guards keep online sync, audio cues, mobile mode, and selecti
   assert.match(game, /previous\?\.deck\[index\]\?\.state === "down"/);
   assert.match(game, /pending\?\.remainingMs/);
   assert.match(game, /scheduleOnlinePendingSync\(snapshot\)/);
-  assert.match(game, /spokenCardValue\(slot\.card\)/);
+  assert.match(game, /revealedCardLabel\(slot\.card,/);
   assert.match(game, /lang="ja"/);
   assert.match(css, /data-side="audio"/);
   assert.match(css, /\.card-audio-cue/);
@@ -402,7 +402,9 @@ test("online room UI, transport, CSP, and Durable Object configuration stay conn
   assert.match(online, /6000/);
   assert.match(online, /keepalive: true/);
   assert.match(worker, /acceptWebSocket\(server/);
-  assert.match(worker, /serializeAttachment\(\{ seat \}\)/);
+  assert.match(worker, /serializeAttachment\(\{ seat, token \}\)/);
+  assert.match(worker, /this\.room\?\.players\?\.\[seat\]\?\.token === token/);
+  assert.match(wrangler, /"invocation_logs": false/);
   assert.match(worker, /url\.pathname === "\/leave"/);
   assert.match(worker, /command\.type === "sync"/);
   assert.match(worker, /async alarm\(\)/);

@@ -38,6 +38,7 @@ window.JPMatchOnline = (() => {
     ROOM_FULL: "這個房間已經有兩位玩家。",
     ROOM_ALREADY_STARTED: "這局已經開始，無法加入。",
     INVALID_SESSION: "匿名連線憑證已失效，請重新加入房間。",
+    RATE_LIMITED: "連線請求過於頻繁，請稍候再試。",
     SESSION_TAKEN_OVER: "這個座位已在另一個分頁或裝置接上，本頁已停止連線。",
     NOT_YOUR_TURN: "現在是對手的回合。",
     BOARD_LOCKED: "請等這兩張牌完成判定。",
@@ -120,7 +121,7 @@ window.JPMatchOnline = (() => {
 
   function websocketUrl() {
     const base = API_BASE.replace(/^http:/, "ws:").replace(/^https:/, "wss:");
-    return `${base}/rooms/${encodeURIComponent(roomCode)}/ws?token=${encodeURIComponent(token)}`;
+    return `${base}/rooms/${encodeURIComponent(roomCode)}/ws`;
   }
 
   function clearReconnectTimer() {
@@ -170,7 +171,7 @@ window.JPMatchOnline = (() => {
     emitConnection(reconnectAttempts ? "reconnecting" : "connecting");
     let currentSocket;
     try {
-      currentSocket = new WebSocket(websocketUrl());
+      currentSocket = new WebSocket(websocketUrl(), ["jp-match", `session.${token}`]);
       socket = currentSocket;
     } catch (_) {
       scheduleReconnect();
@@ -222,12 +223,12 @@ window.JPMatchOnline = (() => {
         emitConnection("closed");
         return;
       }
-      if (event.code === 4000 || event.code === 4001) {
+      if ([4000, 4001, 4002].includes(event.code)) {
         intentionalClose = true;
-        // 4000 = 房間已過期，憑證不會再有效；4001 = 另一分頁接走，憑證仍有效只停止本頁
-        if (event.code === 4000) dropStaleSession();
+        if (event.code !== 4001) dropStaleSession();
         emitConnection("closed");
-        emitError(event.code === 4000 ? "ROOM_NOT_FOUND" : "SESSION_TAKEN_OVER", event.reason);
+        const error = event.code === 4000 ? "ROOM_NOT_FOUND" : event.code === 4001 ? "SESSION_TAKEN_OVER" : "INVALID_SESSION";
+        emitError(error, event.reason);
         return;
       }
       scheduleReconnect();

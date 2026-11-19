@@ -1,5 +1,5 @@
 /**
- * 家裡用品圖示：一律 Fluent Emoji（MIT，彩色貼圖風格統一）
+ * 家裡用品圖示：Fluent Emoji（MIT）與自繪的電源插座
  * 原則：有清楚圖才收單字；不硬湊單色／錯圖
  * 用法：node scripts/gen-home-stickers.js
  */
@@ -35,12 +35,27 @@ const MAP = {
   gomibako: "fluent-emoji:wastebasket",
   hasami: "fluent-emoji:scissors",
   denchi: "fluent-emoji:battery",
-  konsento: "fluent-emoji:electric-plug",
+  konsento: "local:wall-outlet",
   e: "fluent-emoji:framed-picture",
   raito: "fluent-emoji:flashlight",
 };
 
+const WALL_OUTLET = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="plate" x2="0.8" y2="1">
+      <stop stop-color="#fff5e1"/><stop offset="1" stop-color="#ded0b7"/>
+    </linearGradient>
+  </defs>
+  <rect x="44" y="33" width="168" height="204" rx="34" fill="#59494b" opacity=".2"/>
+  <rect x="44" y="20" width="168" height="208" rx="34" fill="url(#plate)" stroke="#8b7062" stroke-width="8"/>
+  <rect x="72" y="47" width="112" height="65" rx="24" fill="#fffaf2" stroke="#bfa891" stroke-width="5"/>
+  <rect x="72" y="135" width="112" height="65" rx="24" fill="#fffaf2" stroke="#bfa891" stroke-width="5"/>
+  <path d="M109 68v27m38-27v25m-38 63v27m38-27v25" stroke="#514347" stroke-width="12" stroke-linecap="round"/>
+  <path d="M123 123h10" stroke="#9c846f" stroke-width="4" stroke-linecap="round"/>
+</svg>`;
+
 async function fetchSvg(iconId) {
+  if (iconId === "local:wall-outlet") return WALL_OUTLET;
   const url = "https://api.iconify.design/" + iconId + ".svg?height=" + SIZE;
   const res = await fetch(url);
   if (!res.ok) throw new Error(iconId + " HTTP " + res.status);

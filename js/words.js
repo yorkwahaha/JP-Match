@@ -140,7 +140,7 @@ window.JPMatchWords = (() => {
     { key: "gomibako", hira: "ごみばこ", romaji: "gomibako", pic: "assets/icons/home/gomibako.png", label: "垃圾桶", category: "home", picKind: "img" },
     { key: "hasami", hira: "はさみ", romaji: "hasami", pic: "assets/icons/home/hasami.png", label: "剪刀", category: "home", picKind: "img" },
     { key: "denchi", hira: "でんち", tts: "電池", romaji: "denchi", pic: "assets/icons/home/denchi.png", label: "電池", category: "home", picKind: "img" },
-    { key: "konsento", hira: "コンセント", romaji: "konsento", pic: "assets/icons/home/konsento.png", label: "插頭", category: "home", picKind: "img" },
+    { key: "konsento", hira: "コンセント", romaji: "konsento", pic: "assets/icons/home/konsento.png", label: "插座", category: "home", picKind: "img" },
     { key: "e", hira: "え", romaji: "e", pic: "assets/icons/home/e.png", label: "畫", category: "home", picKind: "img" },
     { key: "raito", hira: "ライト", romaji: "raito", pic: "assets/icons/home/raito.png", label: "手電筒", category: "home", picKind: "img" },
 

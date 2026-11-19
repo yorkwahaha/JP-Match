@@ -8,7 +8,7 @@
     DEFAULT_ROW_TO,
     RANGE_PRESETS,
     DEFAULT_RANGE_PRESET,
-    getKanaInRange,
+    getKanaPool,
     normalizeRowRange,
     buildDeck: buildKanaDeck,
   } = window.JPMatchData;
@@ -213,7 +213,7 @@
     if (state.kind === "anime") {
       return getEntriesInSeries(state.animeSeries).length;
     }
-    return getKanaInRange(state.rowFrom, state.rowTo).length;
+    return getKanaPool(state.pairMode, state.rowFrom, state.rowTo).length;
   }
 
   function loadSavedTheme() {
@@ -277,8 +277,17 @@
     if (els.optWordVoice) els.optWordVoice.value = Sound.settings.wordVoice;
   }
 
-  function syncAudioSettings() {
+  let voicePreference = true;
+
+  function setListeningRound(listening) {
+    els.optVoice.disabled = listening;
+    els.optVoice.checked = listening || voicePreference;
     Sound.setVoice(els.optVoice.checked);
+  }
+
+  function syncAudioSettings() {
+    if (!els.optVoice.disabled) voicePreference = els.optVoice.checked;
+    Sound.setVoice(els.optVoice.disabled || voicePreference);
     Sound.setSfx(els.optSfx.checked);
     Sound.setBgmVolume(Number(els.optBgmVolume.value) / 100);
     Sound.setBgm(els.optBgm.checked);
@@ -286,7 +295,7 @@
       window.localStorage.setItem(
         AUDIO_STORAGE_KEY,
         JSON.stringify({
-          voice: els.optVoice.checked,
+          voice: voicePreference,
           sfx: els.optSfx.checked,
           bgm: els.optBgm.checked,
           bgmVolume: Number(els.optBgmVolume.value),
@@ -359,6 +368,10 @@
     els.result.hidden = name !== "result";
     document.body.dataset.screen = name;
     closeMenu();
+    if (name !== "game") {
+      setListeningRound(false);
+      Sound.cancelWordPreload();
+    }
 
     if (name === "setup") {
       Sound.stopBgm();
@@ -497,11 +510,13 @@
       return;
     }
     syncAudioSettings();
+    const mode = currentMode();
+    setListeningRound(Boolean(mode?.sides.includes("audio")));
     Sound.unlock();
     Sound.playSfx("start");
     const grid = getGrid();
     state.deck = buildCurrentDeck();
-    if (state.kind === "words" || state.kind === "anime") {
+    if (Sound.settings.voice && (state.kind === "words" || state.kind === "anime")) {
       if (Sound.preloadWords) {
         Sound.preloadWords(
           state.deck.map((card) => card.voiceKey).filter(Boolean),
@@ -535,7 +550,6 @@
     document.body.dataset.players = String(state.players);
     document.body.dataset.turn = "0";
 
-    const mode = currentMode();
     els.modeChip.textContent = mode ? mode.label : "";
     renderBoard();
     updateHud();
@@ -848,12 +862,13 @@
     qsa(".card", els.board).forEach((btn) => {
       const slot = snapshot.deck[Number(btn.dataset.index)];
       if (!slot) return;
-      const unavailable =
+      const reviewableAudio = slot.state === "up" && slot.card?.side === "audio";
+      const unavailable = !reviewableAudio && (
         slot.state !== "down" ||
         Boolean(snapshot.pending) ||
         state.onlineFlipPending ||
         !myTurn ||
-        !bothPlayersConnected;
+        !bothPlayersConnected);
       const reviewableMatch = slot.state === "matched";
       btn.disabled = unavailable && !reviewableMatch;
       btn.setAttribute("aria-disabled", unavailable ? "true" : "false");
@@ -862,6 +877,14 @@
 
   function onCardTap(index) {
     if (!els.menuOverlay.hidden) return;
+    const card = state.deck[index];
+    const button = cardEl(index);
+    if (card?.side === "audio" && button?.classList.contains("is-flipped") &&
+        !button.classList.contains("is-matched")) {
+      Sound.unlock();
+      playCardReading(card);
+      return;
+    }
     if (state.playMode === "online") {
       const snapshot = state.onlineSnapshot;
       if (!snapshot || snapshot.phase !== "playing" || state.onlineFlipPending) return;
@@ -911,6 +934,17 @@
     return card.text || card.matchLabel || card.label || "";
   }
 
+  function revealedCardLabel(card, matched = false) {
+    if (card.side === "audio") return matched ? "已配對的聲音卡" : "重播讀音";
+    const spoken = spokenCardValue(card);
+    return card.kindLabel + (spoken ? " " + spoken : "");
+  }
+
+  function playCardReading(card) {
+    if (card.voiceKey) Sound.playWord(card.voiceKey, card.voiceText, card.voicePack);
+    else if (card.audioKey) Sound.playKana(card.audioKey, card.matchLabel || card.text || card.label || "");
+  }
+
   function flipOpen(index) {
     const el = cardEl(index);
     const card = state.deck[index];
@@ -921,14 +955,11 @@
         front.setAttribute("aria-hidden", "false");
       }
       el.classList.add("is-flipped");
-      const spokenValue = spokenCardValue(card);
-      const spoken = card.kindLabel + (spokenValue ? " " + spokenValue : "");
-      el.setAttribute("aria-label", spoken);
+      el.setAttribute("aria-label", revealedCardLabel(card));
     }
     Sound.playSfx("flip");
     if (!card) return;
-    if (card.voiceKey) Sound.playWord(card.voiceKey, card.voiceText, card.voicePack);
-    else if (card.audioKey) Sound.playKana(card.audioKey, card.matchLabel || card.text || card.label || "");
+    playCardReading(card);
   }
 
   function flipClose(index) {
@@ -968,6 +999,8 @@
     if (elB) elB.classList.add("is-matched");
     if (elA) elA.setAttribute("aria-disabled", "true");
     if (elB) elB.setAttribute("aria-disabled", "true");
+    if (state.deck[a].side === "audio") elA?.setAttribute("aria-label", revealedCardLabel(state.deck[a], true));
+    if (state.deck[b].side === "audio") elB?.setAttribute("aria-label", revealedCardLabel(state.deck[b], true));
     if (elA) elA.dataset.owner = String(state.currentPlayer);
     if (elB) elB.dataset.owner = String(state.currentPlayer);
     if (elA) elA.dataset.matchLabel = matchAnchorLabel(state.deck[a]);
@@ -1349,6 +1382,7 @@
     els.board.style.setProperty("--cols", String(grid.cols));
     els.board.style.setProperty("--rows", String(grid.rows));
     els.modeChip.textContent = snapshot.config.pairModeLabel || "線上配對";
+    setListeningRound(Boolean(snapshot.config.pairMode?.startsWith("audio-")));
     els.modeChip.hidden = false;
     els.btnSettle.hidden = true;
     els.onlineConnection.hidden = false;
@@ -1362,8 +1396,7 @@
 
   function playOnlineReveal(card) {
     Sound.playSfx("flip");
-    if (card.voiceKey) Sound.playWord(card.voiceKey, card.voiceText, card.voicePack);
-    else if (card.audioKey) Sound.playKana(card.audioKey, card.matchLabel || card.text || card.label || "");
+    playCardReading(card);
   }
 
   function applyOnlineGameState(snapshot, previous) {
@@ -1405,7 +1438,7 @@
       btn.setAttribute(
         "aria-label",
         revealed && slot.card
-          ? slot.card.kindLabel + " " + spokenCardValue(slot.card)
+          ? revealedCardLabel(slot.card, slot.state === "matched")
           : faceDownLabel(index),
       );
     });
@@ -1416,7 +1449,7 @@
     }
     updateHud({ turnSwitched: previousTurn !== state.currentPlayer });
     renderOnlineConnection();
-    scheduleCordRender();
+    if (!previous || previous.matchTraces.length !== snapshot.matchTraces.length) scheduleCordRender();
 
     if (snapshot.phase === "complete" && state.onlineResultShownForVersion == null) {
       state.onlineResultShownForVersion = snapshot.version;

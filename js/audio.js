@@ -464,6 +464,10 @@ window.JPMatchAudio = (() => {
     for (let lane = 0; lane < PRELOAD_CONCURRENCY; lane += 1) next();
   }
 
+  function cancelWordPreload() {
+    preloadBatchId += 1;
+  }
+
   async function getSessionToken() {
     if (sessionTokenData && sessionTokenData.exp > Date.now() + 5000) {
       return sessionTokenData.token;
@@ -700,6 +704,7 @@ window.JPMatchAudio = (() => {
     const next = WORD_VOICES[voiceId] || WORD_VOICES[DEFAULT_WORD_VOICE];
     if (settings.wordVoice === next.id) return;
     stopReading();
+    cancelWordPreload();
     settings.wordVoice = next.id;
   }
 
@@ -736,6 +741,7 @@ window.JPMatchAudio = (() => {
     playKana: playKana,
     playWord: playWord,
     preloadWords: preloadWords,
+    cancelWordPreload: cancelWordPreload,
     playReading: playReading,
     stopReading: stopReading,
     startBgm: startBgm,

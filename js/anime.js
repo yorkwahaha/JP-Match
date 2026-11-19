@@ -79,7 +79,7 @@ window.JPMatchAnime = (() => {
       romaji: "zeninmaki",
       pic: "assets/icons/anime/jjk/maki.webp",
       label: "禪院真希",
-      kanji: "禅院真希",
+      kanji: "禪院真希",
       picKind: "img",
       tts: "ぜんいんまき",
     },
@@ -334,7 +334,7 @@ window.JPMatchAnime = (() => {
       romaji: "zeninnaoya",
       pic: "assets/icons/anime/jjk/naoya.webp",
       label: "禪院直哉",
-      kanji: "禅院直哉",
+      kanji: "禪院直哉",
       picKind: "img",
       tts: "ぜんいんなおや",
     },
@@ -588,8 +588,8 @@ window.JPMatchAnime = (() => {
       hira: "ジュウハチゴウ",
       romaji: "juuhachigou",
       pic: "assets/icons/anime/db/android18.webp",
-      label: "人造人18號",
-      kanji: "十八号",
+      label: "人造人間18號",
+      kanji: "18号",
       picKind: "img",
       tts: "じゅうはちごう",
     },
@@ -1366,9 +1366,9 @@ window.JPMatchAnime = (() => {
     },
     "kanji-hira": {
       id: "kanji-hira",
-      label: "漢字名 ↔ 假名",
+      label: "原文 ↔ 讀音",
       sides: ["kanji", "hira"],
-      sideLabels: { kanji: "漢字名", hira: "假名" },
+      sideLabels: { kanji: "原文", hira: "讀音" },
     },
     "audio-pic": {
       id: "audio-pic",
@@ -1418,6 +1418,10 @@ window.JPMatchAnime = (() => {
 
     const cards = [];
     selected.forEach((entry) => {
+      // Names written in katakana can use hiragana on the reading side.
+      const reading = pairModeId === "kanji-hira" && entry.hira === entry.kanji
+        ? entry.hira.replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60))
+        : entry.hira;
       const picDisplay =
         entry.picKind === "symbol"
           ? "symbol"
@@ -1440,7 +1444,7 @@ window.JPMatchAnime = (() => {
       cards.push({
         pairKey: entry.key,
         side: sideB,
-        text: sideB === "audio" ? "" : entry[sideB],
+        text: sideB === "audio" ? "" : sideB === "hira" ? reading : entry[sideB],
         kindLabel: mode.sideLabels[sideB],
         display: sideB === "pic" ? picDisplay : "text",
         voiceText: entry.tts || entry.hira,

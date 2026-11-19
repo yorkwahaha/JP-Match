@@ -20,7 +20,12 @@
   "vars": {
     "ALLOWED_ORIGINS": "https://yorkwahaha.github.io,http://127.0.0.1:5173,http://localhost:5173"
   },
+  "ratelimits": [
+    { "name": "ROOM_RATE_LIMIT", "namespace_id": "81726", "simple": { "limit": 60, "period": 60 } }
+  ],
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false }
   }
 }
