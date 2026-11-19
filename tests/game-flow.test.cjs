@@ -60,3 +60,8 @@ test("audio menu settings persist across reloads", () => {
   assert.match(extractFunction("syncAudioSettings"), /localStorage\.setItem\(\s*AUDIO_STORAGE_KEY/);
   assert.match(game, /restoreAudioSettings\(\);\s*syncAudioSettings\(\);/);
 });
+
+test("a revealed listening card has an action label without the answer", () => {
+  const label = vm.runInNewContext(extractFunction("revealedCardLabel") + "; revealedCardLabel;");
+  assert.equal(label({ side: "audio", kindLabel: "純聲音卡", matchLabel: "あ", voiceText: "あ" }), "重播讀音");
+});

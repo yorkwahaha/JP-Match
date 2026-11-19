@@ -61,3 +61,14 @@ test("kana deck rejects a requested pair count larger than its pool", () => {
     /出題組數超出/,
   );
 });
+
+test("the listening pool counts お and を as one sound, while a narrow わ range retains を", () => {
+  const kana = loadKana();
+  const all = { fromRow: "a", toRow: "wa" };
+  assert.equal(kana.buildDeck("romaji-hira", 46, all).length, 92);
+  assert.throws(() => kana.buildDeck("audio-hira", 46, all), /出題組數超出/);
+  const listening = kana.buildDeck("audio-kata", 45, all);
+  assert.equal(new Set(listening.map((card) => card.pairKey)).size, 45);
+  assert.ok(listening.every((card) => card.pairKey !== "wo"));
+  assert.ok(kana.buildDeck("audio-hira", 3, { fromRow: "wa", toRow: "wa" }).some((card) => card.pairKey === "wo"));
+});

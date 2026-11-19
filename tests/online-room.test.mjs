@@ -175,6 +175,16 @@ test("a disconnected seat is retained only until reconnect grace expires", () =>
   assert.equal(state.phase, "lobby");
 });
 
+test("a reserved seat has a deadline before its first connection", () => {
+  const state = room();
+  assert.equal(nextRoomAlarmAt(state), 1000 + RECONNECT_GRACE_MS);
+  setConnected(state, 0, true, 1010);
+  joinRoom(state, { name: "太郎", token: "guest-token", now: 1100 });
+  assert.equal(nextRoomAlarmAt(state), 1100 + RECONNECT_GRACE_MS);
+  assert.deepEqual(releaseExpiredDisconnectedPlayers(state, 1100 + RECONNECT_GRACE_MS).releasedSeats, [1]);
+  assert.equal(state.players[1], null);
+});
+
 test("an expired disconnected host is released and the remaining player becomes host", () => {
   const state = room();
   joinRoom(state, { name: "太郎", token: "guest-token", now: 1100 });

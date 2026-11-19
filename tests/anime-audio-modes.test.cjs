@@ -66,6 +66,17 @@ test("anime deck rejects a requested pair count larger than its pool", () => {
   );
 });
 
+test("written anime names have a distinct reading without reducing available grid sizes", () => {
+  const anime = loadAnime();
+  for (const series of anime.SERIES) {
+    const count = anime.getEntriesInSeries(series.id).length;
+    const deck = anime.buildDeck("kanji-hira", count, { series: series.id });
+    for (const [key, cards] of pairsByKey(deck)) {
+      assert.notEqual(cards[0].text, cards[1].text, key);
+    }
+  }
+});
+
 test("anime audio-picture mode pairs a blank audio card with an image", () => {
   const anime = loadAnime();
   const deck = anime.buildDeck("audio-pic", 6, { series: "db" });
