@@ -460,9 +460,10 @@ export default {
 
     const isCreate = url.pathname === "/rooms" && request.method === "POST";
     const joinMatch = request.method === "POST" && url.pathname.match(/^\/rooms\/([A-Z2-9]{6})\/join$/i);
+    const leaveMatch = request.method === "POST" && url.pathname.match(/^\/rooms\/([A-Z2-9]{6})\/leave$/i);
     const wsMatch = request.headers.get("upgrade") === "websocket" && url.pathname.match(/^\/rooms\/([A-Z2-9]{6})\/ws$/i);
-    if (isCreate || joinMatch || wsMatch) {
-      const route = isCreate ? "create" : joinMatch ? "join" : "connect";
+    if (isCreate || joinMatch || leaveMatch || wsMatch) {
+      const route = isCreate ? "create" : joinMatch ? "join" : leaveMatch ? "leave" : "connect";
       const ip = request.headers.get("cf-connecting-ip") || "unknown";
       const { success } = await env.ROOM_RATE_LIMIT.limit({ key: `${route}:${ip}` });
       if (!success) return json({ error: "RATE_LIMITED" }, 429, { ...cors, "retry-after": "60" });
@@ -504,8 +505,7 @@ export default {
       return withCors(response, request, env);
     }
 
-    const leaveMatch = url.pathname.match(/^\/rooms\/([A-Z2-9]{6})\/leave$/i);
-    if (leaveMatch && request.method === "POST") {
+    if (leaveMatch) {
       const roomCode = sanitizeRoomCode(leaveMatch[1]);
       let body;
       try {

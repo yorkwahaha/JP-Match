@@ -101,6 +101,18 @@ test("online decks reject traversal paths and unknown voice packs", () => {
   };
   assert.throws(() => prepareDeck(missingImageLabelDeck), /INVALID_CARD_LABEL/);
 
+  const mismatchedAudioDeck = deck();
+  mismatchedAudioDeck[1] = { ...mismatchedAudioDeck[1], audioKey: "i" };
+  assert.throws(() => prepareDeck(mismatchedAudioDeck), /INVALID_PAIR_VOICE/);
+
+  const mismatchedVoiceDeck = deck();
+  mismatchedVoiceDeck[0] = { ...mismatchedVoiceDeck[0], voiceKey: "a", voicePack: "words" };
+  mismatchedVoiceDeck[1] = { ...mismatchedVoiceDeck[1], voiceKey: "i", voicePack: "words" };
+  assert.throws(() => prepareDeck(mismatchedVoiceDeck), /INVALID_PAIR_VOICE/);
+
+  const mismatchedPackDeck = deck();
+  mismatchedPackDeck[0] = { ...mismatchedPackDeck[0], voicePack: "anime" };
+  assert.throws(() => prepareDeck(mismatchedPackDeck), /INVALID_PAIR_VOICE/);
 });
 
 function deck() {
@@ -356,6 +368,7 @@ test("the host can configure a different rematch before both seats ready", () =>
   assert.equal(setReady(state, 0, true, now + 3).started, false);
   assert.equal(setReady(state, 1, true, now + 4, () => 0.999).started, true);
   assert.equal(state.phase, "playing");
+  assert.equal(state.currentPlayer, 1);
   assert.deepEqual(state.scores, [0, 0]);
   assert.ok(state.slots.every((slot) => slot.state === "down"));
 });

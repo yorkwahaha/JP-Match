@@ -227,6 +227,14 @@ test("runtime fixes keep matched cards inert and audio failures bounded", () => 
   assert.match(game, /elA\.setAttribute\("aria-disabled", "true"\)/);
   assert.match(game, /elB\.setAttribute\("aria-disabled", "true"\)/);
   assert.doesNotMatch(game, /el[AB]\.disabled = true/);
+  assert.match(game, /elA\.tabIndex = -1/);
+  assert.match(game, /elB\.tabIndex = -1/);
+  assert.doesNotMatch(game, /const contentHtml = cardContentHtml\(card\)/);
+  assert.match(game, /fillCardFront\(el, card\)/);
+  assert.match(game, /clearCardFront\(el\)/);
+  assert.match(game, /pausePendingClose\(\)/);
+  assert.match(game, /resumePendingClose\(\)/);
+  assert.match(game, /state\.roundsStarted % 2/);
   assert.match(audio, /MAX_VOICE_BUFFER_CACHE = 64/);
   assert.match(audio, /reportAudioIssue\("Cloud TTS request"/);
   assert.match(audio, /function playKana\(romajiKey, fallbackText\)/);
@@ -406,6 +414,7 @@ test("online room UI, transport, CSP, and Durable Object configuration stay conn
   assert.match(worker, /this\.room\?\.players\?\.\[seat\]\?\.token === token/);
   assert.match(wrangler, /"invocation_logs": false/);
   assert.match(worker, /url\.pathname === "\/leave"/);
+  assert.match(worker, /leaveMatch \? "leave"/);
   assert.match(worker, /command\.type === "sync"/);
   assert.match(worker, /async alarm\(\)/);
   assert.match(wrangler, /"storage": "sqlite"/);

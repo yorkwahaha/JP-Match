@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const source = fs.readFileSync(new URL("../js/audio.js", import.meta.url), "utf8");
 
-function harness() {
+function harness(options = {}) {
   const audios = [];
   const ttsCalls = [];
   class FakeAudio {
@@ -33,11 +33,22 @@ function harness() {
     }
   }
   const listeners = {};
+  const speaks = [];
   const window = {
     addEventListener() {},
-    speechSynthesis: { cancel() {}, speak() {} },
+    setTimeout,
+    clearTimeout,
+    SpeechSynthesisUtterance: function SpeechSynthesisUtterance(text) {
+      this.text = text;
+    },
+    speechSynthesis: {
+      cancel() {},
+      speak(utter) {
+        speaks.push(utter);
+      },
+    },
   };
-  const context = vm.createContext({
+  const sandbox = {
     window,
     document: { hidden: false, addEventListener: (type, fn) => (listeners[type] = fn) },
     Audio: FakeAudio,
@@ -47,11 +58,16 @@ function harness() {
       ttsCalls.push(String(url));
       throw new Error("offline");
     },
-  });
+  };
+  if (options.random) {
+    sandbox.Math = Object.create(Math);
+    sandbox.Math.random = options.random;
+  }
+  const context = vm.createContext(sandbox);
   vm.runInContext(source, context);
   const sound = window.JPMatchAudio;
   const readingAudio = () => audios.find((audio) => /\/kana\//.test(audio.src) || audio.isReading);
-  return { sound, audios, ttsCalls, readingAudio };
+  return { sound, audios, ttsCalls, speaks, readingAudio };
 }
 
 function abortError() {
@@ -111,4 +127,42 @@ test("turning BGM on mid-game starts the first track; on the setup screen it sta
   other.sound.stopBgm();
   other.sound.setBgm(true);
   assert.equal(other.audios.find((audio) => audio.loop).paused, true, "after leaving the game it stays stopped");
+});
+
+test("a new game changes the BGM and a mid-game toggle keeps it", () => {
+  const rolls = [0, 0.999];
+  let cursor = 0;
+  const { sound, audios } = harness({
+    random: () => rolls[Math.min(cursor++, rolls.length - 1)],
+  });
+  sound.startBgm({ nextTrack: true });
+  const bgm = audios.find((audio) => audio.loop);
+  assert.ok(bgm.src.endsWith("/bgm/area-1.mp3"));
+  sound.startBgm();
+  assert.ok(bgm.src.endsWith("/bgm/area-1.mp3"));
+  sound.startBgm({ nextTrack: true });
+  assert.ok(bgm.src.endsWith("/bgm/area-3.mp3"));
+  sound.setBgm(false);
+  sound.setBgm(true);
+  assert.ok(bgm.src.endsWith("/bgm/area-3.mp3"));
+  assert.equal(bgm.paused, false);
+});
+
+test("web speech waits a turn after cancel, and a newer reading suppresses the old one", async () => {
+  const { sound, speaks } = harness();
+  sound.playReading("あ");
+  await flush();
+  await flush();
+  assert.equal(speaks.length, 0);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(speaks.length, 1);
+  assert.equal(speaks[0].text, "あ");
+
+  speaks.length = 0;
+  sound.playReading("い");
+  await flush();
+  await flush();
+  sound.stopReading();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(speaks.length, 0);
 });

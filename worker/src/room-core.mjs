@@ -104,6 +104,13 @@ export function prepareDeck(input, random = Math.random) {
     if (pair.length !== 2 || pair[0].side === pair[1].side) {
       throw new Error("INVALID_PAIR");
     }
+    if (
+      pair[0].voiceKey !== pair[1].voiceKey ||
+      pair[0].audioKey !== pair[1].audioKey ||
+      pair[0].voicePack !== pair[1].voicePack
+    ) {
+      throw new Error("INVALID_PAIR_VOICE");
+    }
   }
   return shuffle(cards, random);
 }
@@ -126,7 +133,9 @@ function startRound(room, now, random = Math.random) {
   room.deck = shuffle(room.deck, random);
   room.slots = newSlots(room.deck.length);
   room.phase = "playing";
-  room.currentPlayer = 0;
+  // 每一局開局換邊先手。沒下完就重開也算一局，避免一直重開搶先手。
+  room.currentPlayer = (room.roundIndex || 0) % 2;
+  room.roundIndex = (room.roundIndex || 0) + 1;
   room.scores = [0, 0];
   room.flipped = [];
   room.pending = null;
@@ -182,6 +191,7 @@ export function createRoomState({ roomCode, hostName, hostToken, config, deck, n
     deck: cleanDeck,
     slots: newSlots(cleanDeck.length),
     currentPlayer: 0,
+    roundIndex: 0,
     scores: [0, 0],
     flipped: [],
     pending: null,

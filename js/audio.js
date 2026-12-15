@@ -400,7 +400,8 @@ window.JPMatchAudio = (() => {
   }
 
   function playWord(wordKey, fallbackText, voicePackId) {
-    if (!settings.voice || !wordKey) {
+    if (!settings.voice) return;
+    if (!wordKey) {
       if (fallbackText) playReading(fallbackText);
       return;
     }
@@ -491,14 +492,21 @@ window.JPMatchAudio = (() => {
     if (sessionId !== readingSessionId) return;
     try {
       window.speechSynthesis.cancel();
-      const utter = new window.SpeechSynthesisUtterance(String(text));
-      utter.lang = "ja-JP";
-      utter.rate = 0.92;
-      utter.volume = settings.voiceVolume;
-      window.speechSynthesis.speak(utter);
-    } catch (e) {
-      reportAudioIssue("Web Speech fallback", e);
-    }
+    } catch (e) {}
+    // Chrome 在 cancel() 的同一個 turn 裡 speak() 會吞掉這句。
+    window.setTimeout(function () {
+      if (sessionId !== readingSessionId) return;
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") return;
+      try {
+        const utter = new window.SpeechSynthesisUtterance(String(text));
+        utter.lang = "ja-JP";
+        utter.rate = 0.92;
+        utter.volume = settings.voiceVolume;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        reportAudioIssue("Web Speech fallback", e);
+      }
+    }, 40);
   }
 
   async function speakCloudTts(text, sessionId) {
@@ -610,21 +618,31 @@ window.JPMatchAudio = (() => {
       });
   }
 
-  function pickBgm() {
+  function pickBgm(nextTrack) {
     if (!PATHS.bgm.length) return null;
-    if (bgmIndex >= 0 && PATHS.bgm[bgmIndex]) return PATHS.bgm[bgmIndex];
-    bgmIndex = Math.floor(Math.random() * PATHS.bgm.length);
+    if (!nextTrack && bgmIndex >= 0 && PATHS.bgm[bgmIndex]) return PATHS.bgm[bgmIndex];
+    const previous = bgmIndex;
+    if (PATHS.bgm.length < 2) {
+      bgmIndex = 0;
+      return PATHS.bgm[0];
+    }
+    let next = previous;
+    while (next === previous) next = Math.floor(Math.random() * PATHS.bgm.length);
+    bgmIndex = next;
     return PATHS.bgm[bgmIndex];
   }
 
-  function startBgm() {
+  function startBgm(options) {
+    // 選單裡開關音樂要留在這一首；只有新局才換，並避開剛播過的那首。
+    const nextTrack = Boolean(options && options.nextTrack);
     bgmActive = true;
     if (!settings.bgm) {
+      if (nextTrack) bgmIndex = -1;
       haltBgm();
       return;
     }
     unlock();
-    const src = pickBgm();
+    const src = pickBgm(nextTrack);
     if (!src) return;
 
     if (!bgmEl) {

@@ -77,7 +77,9 @@
     deck: [],
     flipped: [],
     pendingClose: [],
+    pendingMeta: null,
     mismatchTimer: null,
+    roundsStarted: 0,
     matched: new Set(),
     matchTraces: [],
     scores: [0, 0],
@@ -334,12 +336,20 @@
 
   let menuReturnFocus = null;
 
+  function setBackgroundInert(on) {
+    [els.setup, els.room, els.game, els.result].forEach((section) => {
+      if (section) section.inert = on;
+    });
+  }
+
   function openMenu() {
     if (state.screen !== "game" || state.ended) return;
+    pausePendingClose();
     syncMenuUI();
     qs("#btn-menu-restart").hidden = state.playMode === "online";
     menuReturnFocus = document.activeElement;
     els.menuOverlay.hidden = false;
+    setBackgroundInert(true);
     requestAnimationFrame(() => {
       const closeButton = qs("#btn-menu-close");
       if (closeButton) closeButton.focus();
@@ -349,6 +359,8 @@
   function closeMenu() {
     const wasOpen = !els.menuOverlay.hidden;
     els.menuOverlay.hidden = true;
+    setBackgroundInert(false);
+    if (wasOpen) resumePendingClose();
     if (
       wasOpen &&
       state.screen === "game" &&
@@ -528,10 +540,13 @@
     clearTurnSwitchFeedback();
     state.flipped = [];
     state.pendingClose = [];
+    state.pendingMeta = null;
     state.matched = new Set();
     state.matchTraces = [];
     state.scores = [0, 0];
-    state.currentPlayer = 0;
+    // 同機雙人每一局換邊先手；單人沒有先後手。
+    state.currentPlayer = state.players === 2 ? state.roundsStarted % 2 : 0;
+    if (state.players === 2) state.roundsStarted += 1;
     state.lock = false;
     state.moves = 0;
     state.startedAt = Date.now();
@@ -548,14 +563,14 @@
     els.board.style.setProperty("--cols", String(grid.cols));
     els.board.style.setProperty("--rows", String(grid.rows));
     document.body.dataset.players = String(state.players);
-    document.body.dataset.turn = "0";
+    document.body.dataset.turn = state.players === 2 ? String(state.currentPlayer) : "";
 
     els.modeChip.textContent = mode ? mode.label : "";
     renderBoard();
     updateHud();
     showScreen("game");
     scheduleCordRender();
-    Sound.startBgm();
+    Sound.startBgm({ nextTrack: true });
   }
 
   function faceDownLabel(index) {
@@ -634,7 +649,18 @@
     const front = qs(".card-front", btn);
     if (!front) return;
     front.dataset.side = card.side;
+    front.dataset.filled = "1";
     front.innerHTML = '<span class="card-front-frame"></span>' + cardContentHtml(card);
+  }
+
+  function clearCardFront(btn) {
+    if (!btn) return;
+    const front = qs(".card-front", btn);
+    if (!front || front.dataset.filled !== "1") return;
+    front.innerHTML = '<span class="card-front-frame"></span>';
+    delete front.dataset.filled;
+    delete front.dataset.side;
+    delete btn.dataset.side;
   }
 
   function renderBoard() {
@@ -651,11 +677,8 @@
       btn.type = "button";
       btn.className = "card";
       btn.dataset.index = String(index);
-      btn.dataset.side = card.side;
       btn.setAttribute("aria-label", faceDownLabel(index));
       btn.setAttribute("aria-disabled", "false");
-
-      const contentHtml = cardContentHtml(card);
 
       btn.innerHTML =
         '<span class="card-inner">' +
@@ -663,11 +686,8 @@
         '<span class="card-back-pattern"></span>' +
         '<span class="seal"><span class="seal-ring"></span></span>' +
         "</span>" +
-        '<span class="card-face card-front" aria-hidden="true" hidden data-side="' +
-        escapeHtml(card.side) +
-        '">' +
+        '<span class="card-face card-front" aria-hidden="true" hidden>' +
         '<span class="card-front-frame"></span>' +
-        contentHtml +
         "</span></span>";
       btn.addEventListener("click", () => onCardTap(index));
       frag.appendChild(btn);
@@ -836,24 +856,52 @@
     clearMismatchTimer();
     state.pendingClose.forEach(flipClose);
     state.pendingClose = [];
+    state.pendingMeta = null;
+  }
+
+  function armPendingClose() {
+    clearMismatchTimer();
+    const meta = state.pendingMeta;
+    if (!meta) return;
+    meta.armedAt = Date.now();
+    state.mismatchTimer = setTimeout(finishPendingClose, meta.remainingMs);
+  }
+
+  function finishPendingClose() {
+    state.mismatchTimer = null;
+    const meta = state.pendingMeta;
+    if (!meta || meta.run !== state.runId) return;
+    if (state.pendingClose[0] !== meta.a || state.pendingClose[1] !== meta.b) return;
+    flipClose(meta.a);
+    flipClose(meta.b);
+    state.pendingClose = [];
+    state.pendingMeta = null;
+    if (meta.switchTurn) {
+      state.currentPlayer = 1 - state.currentPlayer;
+      state.lock = false;
+      updateHud({ turnSwitched: true });
+    }
   }
 
   function schedulePendingClose(a, b, run, switchTurn) {
     clearMismatchTimer();
     state.pendingClose = [a, b];
-    state.mismatchTimer = setTimeout(function () {
-      state.mismatchTimer = null;
-      if (run !== state.runId) return;
-      if (state.pendingClose[0] !== a || state.pendingClose[1] !== b) return;
-      flipClose(a);
-      flipClose(b);
-      state.pendingClose = [];
-      if (switchTurn) {
-        state.currentPlayer = 1 - state.currentPlayer;
-        state.lock = false;
-        updateHud({ turnSwitched: true });
-      }
-    }, MISMATCH_HOLD_MS);
+    state.pendingMeta = { a, b, run, switchTurn, remainingMs: MISMATCH_HOLD_MS, armedAt: 0 };
+    if (!els.menuOverlay.hidden) return;
+    armPendingClose();
+  }
+
+  function pausePendingClose() {
+    const meta = state.pendingMeta;
+    if (!meta || state.mismatchTimer == null) return;
+    meta.remainingMs = Math.max(0, meta.remainingMs - (Date.now() - meta.armedAt));
+    clearMismatchTimer();
+  }
+
+  function resumePendingClose() {
+    if (!state.pendingMeta || state.mismatchTimer != null || !state.pendingClose.length) return;
+    if (!els.menuOverlay.hidden) return;
+    armPendingClose();
   }
   function updateOnlineCardAvailability(snapshot = state.onlineSnapshot) {
     if (!snapshot) return;
@@ -862,15 +910,18 @@
     qsa(".card", els.board).forEach((btn) => {
       const slot = snapshot.deck[Number(btn.dataset.index)];
       if (!slot) return;
-      const reviewableAudio = slot.state === "up" && slot.card?.side === "audio";
-      const unavailable = !reviewableAudio && (
+      const faceUp = slot.state === "up";
+      const unavailable = !faceUp && (
         slot.state !== "down" ||
         Boolean(snapshot.pending) ||
         state.onlineFlipPending ||
         !myTurn ||
         !bothPlayersConnected);
-      const reviewableMatch = slot.state === "matched";
-      btn.disabled = unavailable && !reviewableMatch;
+      const matched = slot.state === "matched";
+      // matched 不用 disabled：瀏覽器預設會把按鈕洗淡。移出 Tab 序即可。
+      btn.disabled = unavailable && !matched;
+      if (matched) btn.tabIndex = -1;
+      else btn.removeAttribute("tabindex");
       btn.setAttribute("aria-disabled", unavailable ? "true" : "false");
     });
   }
@@ -879,8 +930,7 @@
     if (!els.menuOverlay.hidden) return;
     const card = state.deck[index];
     const button = cardEl(index);
-    if (card?.side === "audio" && button?.classList.contains("is-flipped") &&
-        !button.classList.contains("is-matched")) {
+    if (button?.classList.contains("is-flipped") && !button.classList.contains("is-matched")) {
       Sound.unlock();
       playCardReading(card);
       return;
@@ -948,6 +998,7 @@
   function flipOpen(index) {
     const el = cardEl(index);
     const card = state.deck[index];
+    if (el && card) fillCardFront(el, card);
     if (el) {
       const front = qs(".card-front", el);
       if (front) {
@@ -967,6 +1018,7 @@
     if (el) {
       el.classList.remove("is-flipped");
       el.classList.remove("is-mismatch");
+      clearCardFront(el);
       const front = qs(".card-front", el);
       if (front) {
         front.setAttribute("aria-hidden", "true");
@@ -999,6 +1051,8 @@
     if (elB) elB.classList.add("is-matched");
     if (elA) elA.setAttribute("aria-disabled", "true");
     if (elB) elB.setAttribute("aria-disabled", "true");
+    if (elA) elA.tabIndex = -1;
+    if (elB) elB.tabIndex = -1;
     if (state.deck[a].side === "audio") elA?.setAttribute("aria-label", revealedCardLabel(state.deck[a], true));
     if (state.deck[b].side === "audio") elB?.setAttribute("aria-label", revealedCardLabel(state.deck[b], true));
     if (elA) elA.dataset.owner = String(state.currentPlayer);
@@ -1391,7 +1445,7 @@
     showScreen("game");
     requestAnimationFrame(() => focusWithoutScroll(els.turnBanner));
     Sound.unlock();
-    Sound.startBgm();
+    Sound.startBgm({ nextTrack: true });
   }
 
   function playOnlineReveal(card) {
@@ -1413,13 +1467,16 @@
 
     snapshot.deck.forEach((slot, index) => {
       const btn = cardEl(index);
-      if (slot.card && !state.deck[index].pairKey) {
-        state.deck[index] = slot.card;
-        fillCardFront(btn, slot.card);
-      }
+      if (slot.card && !state.deck[index].pairKey) state.deck[index] = slot.card;
       const card = state.deck[index];
       const wasDown = previous?.deck[index]?.state === "down";
       const revealed = slot.state === "up" || slot.state === "matched";
+      if (revealed && slot.card) {
+        const front = qs(".card-front", btn);
+        if (front && front.dataset.filled !== "1") fillCardFront(btn, slot.card);
+      } else if (!revealed) {
+        clearCardFront(btn);
+      }
       if (revealed && wasDown && slot.card) playOnlineReveal(slot.card);
       const front = qs(".card-front", btn);
       if (front) {
@@ -1572,6 +1629,7 @@
     clearMismatchTimer();
     clearTurnSwitchFeedback();
     state.pendingClose = [];
+    state.pendingMeta = null;
     state.flipped = [];
     state.lock = false;
     showScreen("setup");
